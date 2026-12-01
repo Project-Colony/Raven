@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.8.0](https://github.com/Project-Colony/Raven/compare/v0.7.2...v0.8.0) (2026-12-01)
+
+
+### Features
+
+* list and uninstall Windows programs with `raven env apps` and `raven env uninstall` ([#70](https://github.com/Project-Colony/Raven/issues/70)) ([a510e06](https://github.com/Project-Colony/Raven/commit/a510e0684e3235763047ccaca71600154df4c3a7))
+* open the folder of an environment with `raven env open` ([#69](https://github.com/Project-Colony/Raven/issues/69)) ([2f71a0c](https://github.com/Project-Colony/Raven/commit/2f71a0cc0a5e54edef59467874890df1610e69c1))
+
 ## [0.7.2](https://github.com/Project-Colony/Raven/compare/v0.7.1...v0.7.2) (2026-11-24)
 
 
