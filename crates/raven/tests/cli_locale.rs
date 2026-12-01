@@ -83,3 +83,62 @@ fn a_library_error_reaches_the_terminal_in_french() {
         "{err}"
     );
 }
+
+#[test]
+fn env_open_resolves_default_and_speaks_the_locale() {
+    let home = std::env::temp_dir().join(format!("raven-open-cli-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    let upper = home.join(".local/share/Colony/Raven/environments/games/upper");
+    std::fs::create_dir_all(&upper).unwrap();
+    std::fs::write(
+        home.join(".local/share/Colony/Raven/environments/games/environment.toml"),
+        "base = \"win11\"\n",
+    )
+    .unwrap();
+
+    // Without a default or running session, fails in the caller's locale.
+    let no_active = Command::new(env!("CARGO_BIN_EXE_raven"))
+        .args(["env", "open", "--path"])
+        .env_clear()
+        .env("HOME", &home)
+        .env("PATH", "/usr/bin:/bin")
+        .env("LANG", "fr_FR.UTF-8")
+        .output()
+        .expect("raven starts");
+    assert_eq!(no_active.status.code(), Some(1));
+    let err = String::from_utf8_lossy(&no_active.stderr);
+    assert!(
+        err.contains("aucun environnement ne tourne"),
+        "expected French error, got: {err}"
+    );
+
+    // Once a default is set, `raven env open --path` prints upper/, and `--root --path` prints the env root.
+    let config_dir = home.join(".config/Colony/Raven");
+    std::fs::create_dir_all(&config_dir).unwrap();
+    std::fs::write(config_dir.join("default-environment"), "games").unwrap();
+
+    let out = Command::new(env!("CARGO_BIN_EXE_raven"))
+        .args(["env", "open", "--path"])
+        .env_clear()
+        .env("HOME", &home)
+        .env("PATH", "/usr/bin:/bin")
+        .output()
+        .expect("raven starts");
+    assert!(out.status.success(), "{:?}", out);
+    assert_eq!(stdout(&out).trim(), upper.to_string_lossy());
+
+    let root_out = Command::new(env!("CARGO_BIN_EXE_raven"))
+        .args(["env", "open", "--root", "--path"])
+        .env_clear()
+        .env("HOME", &home)
+        .env("PATH", "/usr/bin:/bin")
+        .output()
+        .expect("raven starts");
+    assert!(root_out.status.success(), "{:?}", root_out);
+    assert_eq!(
+        stdout(&root_out).trim(),
+        upper.parent().unwrap().to_string_lossy()
+    );
+
+    let _ = std::fs::remove_dir_all(&home);
+}

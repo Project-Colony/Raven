@@ -94,6 +94,14 @@ raven env shortcut games                  # list the shortcuts of games
 raven env shortcut games mygame --remove  # delete the three files
 ```
 
+If an installer did not leave a menu entry and you need to find the `.exe` you
+just installed:
+
+```bash
+raven env open                            # open the active environment's writable C: folder
+raven env open games --path               # or print the path without launching a file manager
+```
+
 A program whose installer puts a shortcut in the Start menu does not need one:
 Wine turns that shortcut into a menu entry, and Raven makes the entry start in
 the environment. A shortcut is for a program that was copied in, such as a

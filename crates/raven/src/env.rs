@@ -40,6 +40,40 @@ impl Environment {
     pub fn prefix(&self) -> PathBuf {
         self.root.join("prefix")
     }
+
+    /// The directory to open for this environment: its writable `C:` layer by
+    /// default (where installed programs live without the base's Windows files),
+    /// or its own root directory when `root` is true.
+    pub fn folder(&self, root: bool) -> Result<PathBuf, Error> {
+        let dir = if root {
+            self.root.clone()
+        } else {
+            self.upper()
+        };
+        if !dir.is_dir() {
+            return Err(Error::Layer(
+                dir,
+                std::io::Error::from(std::io::ErrorKind::NotFound),
+            ));
+        }
+        Ok(dir)
+    }
+
+    /// Resolves the active environment when no name was given: the running one,
+    /// or the configured default if none is running.
+    pub fn active() -> Result<Environment, Error> {
+        let envs = Environment::list()?;
+        let default = crate::launch::default_environment()?;
+        active_from(envs, |e| e.session().is_some(), default.as_deref())
+    }
+
+    /// Opens the named environment, or the active one when `name` is `None`.
+    pub fn open_or_active(name: Option<&str>) -> Result<Environment, Error> {
+        match name {
+            Some(n) => Environment::open(n),
+            None => Environment::active(),
+        }
+    }
     /// The rules governing what crosses from the base's registry.
     ///
     /// Written into the environment rather than compiled in, so it can be read
@@ -268,6 +302,30 @@ pub fn respell_base(base_id: &str) -> Result<Respelled, Error> {
         directories: renamed.len(),
         environments: envs.len(),
     })
+}
+
+fn active_from(
+    envs: Vec<Environment>,
+    is_running: impl Fn(&Environment) -> bool,
+    default: Option<&str>,
+) -> Result<Environment, Error> {
+    let mut running: Vec<Environment> = envs.iter().filter(|e| is_running(e)).cloned().collect();
+    match running.len() {
+        1 => Ok(running.remove(0)),
+        n if n > 1 => {
+            let names: Vec<&str> = running.iter().map(|e| e.name.as_str()).collect();
+            Err(Error::MultipleActiveEnvironments(names.join(", ")))
+        }
+        _ => match default {
+            Some(name) => {
+                paths::check_name(name)?;
+                envs.into_iter()
+                    .find(|e| e.name == name)
+                    .ok_or_else(|| Error::NoSuchEnvironment(name.to_owned()))
+            }
+            None => Err(Error::NoActiveEnvironment),
+        },
+    }
 }
 
 /// A process keeping an environment's C: mounted.
@@ -807,5 +865,82 @@ mod anchor_tests {
         ));
         assert!(!is_anchor_cmdline(b"wineserver\0"));
         assert!(!is_anchor_cmdline(b""));
+    }
+}
+
+#[cfg(test)]
+mod active_tests {
+    use super::{Environment, Manifest, active_from};
+    use crate::Error;
+    use std::path::PathBuf;
+
+    fn fake(name: &str) -> Environment {
+        Environment {
+            name: name.into(),
+            manifest: Manifest {
+                base: "win11".into(),
+            },
+            root: PathBuf::from(format!("/data/environments/{name}")),
+        }
+    }
+
+    #[test]
+    fn a_single_running_environment_wins_over_default() {
+        let envs = vec![fake("games"), fake("work")];
+        let picked = active_from(envs, |e| e.name == "work", Some("games")).unwrap();
+        assert_eq!(picked.name, "work");
+    }
+
+    #[test]
+    fn multiple_running_environments_are_refused_by_name() {
+        let envs = vec![fake("games"), fake("work")];
+        let err = active_from(envs, |_| true, Some("games")).unwrap_err();
+        match err {
+            Error::MultipleActiveEnvironments(names) => assert_eq!(names, "games, work"),
+            other => panic!("unexpected error: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn when_nothing_is_running_the_default_is_used() {
+        let envs = vec![fake("games"), fake("work")];
+        let picked = active_from(envs, |_| false, Some("games")).unwrap();
+        assert_eq!(picked.name, "games");
+    }
+
+    #[test]
+    fn without_a_running_or_default_environment_none_is_guessed() {
+        let envs = vec![fake("games")];
+        assert!(matches!(
+            active_from(envs, |_| false, None),
+            Err(Error::NoActiveEnvironment)
+        ));
+    }
+
+    #[test]
+    fn a_missing_default_environment_is_reported() {
+        let envs = vec![fake("games")];
+        assert!(matches!(
+            active_from(envs, |_| false, Some("gone")),
+            Err(Error::NoSuchEnvironment(ref n)) if n == "gone"
+        ));
+    }
+
+    #[test]
+    fn folder_returns_upper_by_default_and_root_when_asked() {
+        let root = std::env::temp_dir().join(format!("raven-folder-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let env = Environment {
+            name: "folder-test".into(),
+            manifest: Manifest {
+                base: "none".into(),
+            },
+            root: root.clone(),
+        };
+        assert!(matches!(env.folder(false), Err(Error::Layer(..))));
+        std::fs::create_dir_all(env.upper()).unwrap();
+        assert_eq!(env.folder(false).unwrap(), env.upper());
+        assert_eq!(env.folder(true).unwrap(), root);
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

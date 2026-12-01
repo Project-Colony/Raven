@@ -187,6 +187,10 @@ pub fn error_message_in(lang: Lang, error: &Error) -> String {
         }
         Error::Hive(why) => f("error_hive", &[("why", why)]),
         Error::NoDefaultEnvironment => f("error_no_default_environment", &[]),
+        Error::NoActiveEnvironment => f("error_no_active_environment", &[]),
+        Error::MultipleActiveEnvironments(names) => {
+            f("error_multiple_active_environments", &[("names", names)])
+        }
         Error::EnvironmentBusy { name, holders } => f(
             "error_environment_busy",
             &[("quoted", &q(name)), ("name", name), ("holders", holders)],
@@ -373,6 +377,8 @@ mod tests {
             Error::Manifest(p(), "why".into()),
             Error::Hive("why".into()),
             Error::NoDefaultEnvironment,
+            Error::NoActiveEnvironment,
+            Error::MultipleActiveEnvironments("games, work".into()),
             Error::EnvironmentBusy {
                 name: "games".into(),
                 holders: "wine (1)".into(),
@@ -428,6 +434,8 @@ mod tests {
                 | Error::Manifest(..)
                 | Error::Hive(_)
                 | Error::NoDefaultEnvironment
+                | Error::NoActiveEnvironment
+                | Error::MultipleActiveEnvironments(_)
                 | Error::EnvironmentBusy { .. }
                 | Error::StillHeld(..)
                 | Error::BadLetter(_)

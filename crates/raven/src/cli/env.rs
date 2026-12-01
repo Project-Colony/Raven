@@ -48,6 +48,23 @@ pub fn env_cmd(cmd: EnvCmd) -> Result<()> {
             }
             Ok(())
         }
+        EnvCmd::Open { name, root, path } => {
+            let e = env::Environment::open_or_active(name.as_deref())?;
+            let dir = e.folder(root)?;
+            if path {
+                out!("{}", dir.display());
+                return Ok(());
+            }
+            raven::desktop::open_folder(&dir)?;
+            out!(
+                "{}",
+                tf("env_opened", &[("name", &e.name), ("path", &dir.display())])
+            );
+            if !root {
+                out!("{}", tf("env_opened_hint", &[("name", &e.name)]));
+            }
+            Ok(())
+        }
         EnvCmd::Reproject { name } => {
             let e = env::Environment::open(&name)?;
             let keys = e.project_registry()?;

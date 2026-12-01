@@ -73,6 +73,51 @@ pub fn open_uri(uri: &str) -> Result<(), Error> {
     ))
 }
 
+/// Opens a directory in the user's file manager.
+///
+/// Runs outside any session namespace, so the desktop's own `xdg-open` (falling
+/// back to `gio open`) starts the user's file manager directly and returns
+/// without blocking the terminal.
+pub fn open_folder(path: &Path) -> Result<(), Error> {
+    open_folder_with(path, &[("xdg-open", &[]), ("gio", &["open"])])
+}
+
+fn open_folder_with(path: &Path, tools: &[(&'static str, &[&str])]) -> Result<(), Error> {
+    if !path.is_dir() {
+        return Err(Error::Layer(
+            path.to_path_buf(),
+            std::io::Error::from(std::io::ErrorKind::NotFound),
+        ));
+    }
+    for &(program, prefix_args) in tools {
+        let mut cmd = Command::new(program);
+        cmd.args(prefix_args)
+            .arg(path)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        match cmd.spawn() {
+            Ok(mut child) => {
+                // Reap in the background so a long-lived caller like `raven-gui`
+                // does not accumulate zombie processes while the file manager
+                // stays open, and a CLI caller does not hang when `xdg-open`
+                // launches a non-daemonizing file manager in the foreground.
+                std::thread::spawn(move || {
+                    let _ = child.wait();
+                });
+                return Ok(());
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(e) => return Err(Error::Tool(program, e)),
+        }
+    }
+    let last = tools.first().map(|(p, _)| *p).unwrap_or("xdg-open");
+    Err(Error::Tool(
+        last,
+        std::io::Error::from(std::io::ErrorKind::NotFound),
+    ))
+}
+
 /// `winebrowser`'s own lists, in its order, from Wine 11's
 /// `programs/winebrowser`: what a link went to before Raven's value replaced
 /// them. `mailto:` links go to the mail programs.
@@ -752,5 +797,34 @@ mod tests {
         );
         // Another environment's is not this one's to fix.
         assert_eq!(rerouted(&tried, PREFIX, "games", "/usr/bin/raven"), None);
+    }
+
+    #[test]
+    fn open_folder_requires_an_existing_directory() {
+        let missing =
+            std::env::temp_dir().join(format!("raven-missing-dir-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&missing);
+        assert!(matches!(open_folder(&missing), Err(Error::Layer(..))));
+    }
+
+    #[test]
+    fn open_folder_falls_back_when_an_opener_is_missing_and_reports_when_none_exists() {
+        let dir = std::env::temp_dir().join(format!("raven-open-dir-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+
+        assert!(
+            open_folder_with(
+                &dir,
+                &[("definitely-not-a-raven-opener", &[]), ("true", &[])]
+            )
+            .is_ok()
+        );
+        assert!(matches!(
+            open_folder_with(&dir, &[("definitely-not-a-raven-opener", &[])]),
+            Err(Error::Tool("definitely-not-a-raven-opener", _))
+        ));
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

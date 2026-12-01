@@ -98,6 +98,10 @@ physically cannot be.
 - **Gives a program a command and a menu entry.** `raven env shortcut` writes a
   command to `~/.local/bin` and an applications menu entry with the program's
   own icon. Started from the menu, the program's output goes to a log.
+- **Opens an environment's writable `C:` folder.** `raven env open` opens the
+  active or named environment's `upper/` layer in your file manager (or prints
+  its path with `--path`) so you can find installed `.exe` files without
+  wading through the base Windows tree.
 
 ## Installation
 

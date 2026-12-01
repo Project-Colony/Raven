@@ -42,6 +42,8 @@ pub enum Error {
     Manifest(std::path::PathBuf, String),
     Hive(String),
     NoDefaultEnvironment,
+    NoActiveEnvironment,
+    MultipleActiveEnvironments(String),
     EnvironmentBusy {
         name: String,
         holders: String,
