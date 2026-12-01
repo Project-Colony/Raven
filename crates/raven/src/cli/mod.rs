@@ -178,8 +178,6 @@ enum EnvCmd {
     Open {
         name: Option<String>,
         #[arg(long)]
-        root: bool,
-        #[arg(long)]
         path: bool,
     },
     Shortcut {

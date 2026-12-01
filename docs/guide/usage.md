@@ -94,20 +94,27 @@ raven env shortcut games                  # list the shortcuts of games
 raven env shortcut games mygame --remove  # delete the three files
 ```
 
-If an installer did not leave a menu entry and you need to find the `.exe` you
-just installed:
-
-```bash
-raven env open                            # open the active environment's writable C: folder
-raven env open games --path               # or print the path without launching a file manager
-```
-
 A program whose installer puts a shortcut in the Start menu does not need one:
 Wine turns that shortcut into a menu entry, and Raven makes the entry start in
 the environment. A shortcut is for a program that was copied in, such as a
 portable build or a game's own launcher. Destroying an environment leaves its
 shortcuts, and says so; `raven env shortcut <name>` still lists and removes
 them.
+
+To find the `.exe` of a program that was installed or copied in, open the
+folder that holds what was written into the environment's C:, its upper layer:
+
+```bash
+raven env open games          # in the file manager
+raven env open games --path   # or just print where it is
+```
+
+A file there has the same path under C:, so `Games/MyGame/MyGame.exe` in it is
+`C:\Games\MyGame\MyGame.exe` for `raven env shortcut`. The base's files and
+Wine's are not in it. While the environment runs, look but change nothing:
+overlayfs does not define what a program inside sees of a file changed under
+it. Without a name, `raven env open` takes the default environment if it is
+running, the running one if only one is, and otherwise the default.
 
 ## Making `./program.exe` work
 

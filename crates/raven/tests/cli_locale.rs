@@ -95,49 +95,55 @@ fn env_open_resolves_default_and_speaks_the_locale() {
         "base = \"win11\"\n",
     )
     .unwrap();
+    // A stand-in opener that records what it was asked to open.
+    let bin = home.join("bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    std::fs::write(
+        bin.join("xdg-open"),
+        "#!/bin/sh\nprintf '%s' \"$1\" > \"$HOME/opened\"\n",
+    )
+    .unwrap();
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(bin.join("xdg-open"), std::fs::Permissions::from_mode(0o755)).unwrap();
+    let path = format!("{}:/usr/bin:/bin", bin.display());
+    let raven = |args: &[&str], lang: &str| {
+        Command::new(env!("CARGO_BIN_EXE_raven"))
+            .args(args)
+            .env_clear()
+            .env("HOME", &home)
+            .env("PATH", &path)
+            .env("LANG", lang)
+            .output()
+            .expect("raven starts")
+    };
 
-    // Without a default or running session, fails in the caller's locale.
-    let no_active = Command::new(env!("CARGO_BIN_EXE_raven"))
-        .args(["env", "open", "--path"])
-        .env_clear()
-        .env("HOME", &home)
-        .env("PATH", "/usr/bin:/bin")
-        .env("LANG", "fr_FR.UTF-8")
-        .output()
-        .expect("raven starts");
-    assert_eq!(no_active.status.code(), Some(1));
-    let err = String::from_utf8_lossy(&no_active.stderr);
+    // Without a name, a default or a running session, it fails in the
+    // caller's locale.
+    let none = raven(&["env", "open", "--path"], "fr_FR.UTF-8");
+    assert_eq!(none.status.code(), Some(1));
+    let err = String::from_utf8_lossy(&none.stderr);
     assert!(
-        err.contains("aucun environnement ne tourne"),
+        err.contains("aucun par défaut"),
         "expected French error, got: {err}"
     );
 
-    // Once a default is set, `raven env open --path` prints upper/, and `--root --path` prints the env root.
+    // With a default, `--path` prints upper/, and without it the opener gets it.
     let config_dir = home.join(".config/Colony/Raven");
     std::fs::create_dir_all(&config_dir).unwrap();
     std::fs::write(config_dir.join("default-environment"), "games").unwrap();
-
-    let out = Command::new(env!("CARGO_BIN_EXE_raven"))
-        .args(["env", "open", "--path"])
-        .env_clear()
-        .env("HOME", &home)
-        .env("PATH", "/usr/bin:/bin")
-        .output()
-        .expect("raven starts");
-    assert!(out.status.success(), "{:?}", out);
+    let out = raven(&["env", "open", "--path"], "C");
+    assert!(out.status.success(), "{out:?}");
     assert_eq!(stdout(&out).trim(), upper.to_string_lossy());
 
-    let root_out = Command::new(env!("CARGO_BIN_EXE_raven"))
-        .args(["env", "open", "--root", "--path"])
-        .env_clear()
-        .env("HOME", &home)
-        .env("PATH", "/usr/bin:/bin")
-        .output()
-        .expect("raven starts");
-    assert!(root_out.status.success(), "{:?}", root_out);
+    let opened = raven(&["env", "open"], "C");
+    assert!(opened.status.success(), "{opened:?}");
     assert_eq!(
-        stdout(&root_out).trim(),
-        upper.parent().unwrap().to_string_lossy()
+        std::fs::read_to_string(home.join("opened")).unwrap(),
+        upper.to_string_lossy()
+    );
+    assert!(
+        stdout(&opened).contains("C:\\Games\\Game.exe"),
+        "{opened:?}"
     );
 
     let _ = std::fs::remove_dir_all(&home);

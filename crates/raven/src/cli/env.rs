@@ -48,9 +48,9 @@ pub fn env_cmd(cmd: EnvCmd) -> Result<()> {
             }
             Ok(())
         }
-        EnvCmd::Open { name, root, path } => {
+        EnvCmd::Open { name, path } => {
             let e = env::Environment::open_or_active(name.as_deref())?;
-            let dir = e.folder(root)?;
+            let dir = e.upper();
             if path {
                 out!("{}", dir.display());
                 return Ok(());
@@ -60,9 +60,12 @@ pub fn env_cmd(cmd: EnvCmd) -> Result<()> {
                 "{}",
                 tf("env_opened", &[("name", &e.name), ("path", &dir.display())])
             );
-            if !root {
-                out!("{}", tf("env_opened_hint", &[("name", &e.name)]));
+            // overlayfs leaves a change to its upper layer while mounted
+            // undefined, which is why Raven itself waits for `env stop`.
+            if e.session().is_some() {
+                out!("{}", tf("env_opened_running", &[("name", &e.name)]));
             }
+            out!("{}", tf("env_opened_hint", &[("name", &e.name)]));
             Ok(())
         }
         EnvCmd::Reproject { name } => {
