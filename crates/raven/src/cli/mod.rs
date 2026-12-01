@@ -186,6 +186,8 @@ enum EnvCmd {
     Uninstall {
         name: String,
         app: String,
+        #[arg(long)]
+        remove_entry: bool,
     },
     Shortcut {
         name: String,

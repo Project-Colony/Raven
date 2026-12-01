@@ -82,26 +82,34 @@ pub fn env_cmd(cmd: EnvCmd) -> Result<()> {
                 out!("{}", tf("env_apps_none", &[("name", &e.name)]));
                 return Ok(());
             }
-            // A name is whatever an installer wrote: nothing in it may move
-            // the terminal's cursor.
-            let shown = |s: &str| -> String {
-                s.chars()
-                    .map(|c| if c.is_control() { '?' } else { c })
-                    .collect()
-            };
             let width = apps
                 .iter()
                 .map(|a| a.name.chars().count())
                 .max()
                 .unwrap_or(0);
             for a in &apps {
-                out!("  {:<width$}  {}", shown(&a.name), shown(&a.key));
+                out!("  {:<width$}  {}", a.name, raven::apps::shown(&a.key));
             }
             Ok(())
         }
-        EnvCmd::Uninstall { name, app } => {
+        EnvCmd::Uninstall {
+            name,
+            app,
+            remove_entry,
+        } => {
             let e = env::Environment::open(&name)?;
             let target = raven::apps::find(&e, &app)?;
+            if remove_entry {
+                raven::apps::remove_entry(&e, &target)?;
+                out!(
+                    "{}",
+                    tf(
+                        "env_app_entry_removed",
+                        &[("app", &target.name), ("name", &e.name)]
+                    )
+                );
+                return Ok(());
+            }
             out!(
                 "{}",
                 tf(

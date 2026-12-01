@@ -30,9 +30,7 @@ pub struct App {
 pub fn list(env: &Environment) -> Result<Vec<App>, Error> {
     let was_running = env.session().is_some();
     let apps = listed(env);
-    if !was_running {
-        let _ = env.stop();
-    }
+    stop_if_idle(env, was_running);
     apps
 }
 
@@ -42,15 +40,26 @@ pub fn list(env: &Environment) -> Result<Vec<App>, Error> {
 pub fn find(env: &Environment, query: &str) -> Result<App, Error> {
     let was_running = env.session().is_some();
     let found = listed(env).and_then(|apps| resolve(&env.name, &apps, query).cloned());
-    if found.is_err() && !was_running {
-        let _ = env.stop();
+    if found.is_err() {
+        stop_if_idle(env, was_running);
     }
     found
 }
 
-/// Runs `app`'s uninstaller in `env` and waits for it. The uninstaller's own
-/// window asks before it removes anything. When the uninstaller itself is
-/// gone, Wine offers to take the program off the list.
+/// Stops the session started for a listing, unless something of the user's
+/// joined it meanwhile: a program started from a shortcut while the list was
+/// being read is not this command's to end.
+fn stop_if_idle(env: &Environment, was_running: bool) {
+    if !was_running && env.holders().iter().all(crate::env::Holder::is_session) {
+        let _ = env.stop();
+    }
+}
+
+/// Runs `app`'s uninstaller in `env` and waits for it. Most uninstallers ask
+/// before they remove anything.
+///
+/// Wine's `uninstaller` exits with 0 whatever happened, so this cannot tell a
+/// finished uninstall from one that never started.
 pub fn uninstall(env: &Environment, app: &App) -> Result<(), Error> {
     // `--silent` keeps Wine's own messages on the terminal instead of in a
     // message box; the uninstaller's window is not affected.
@@ -64,6 +73,42 @@ pub fn uninstall(env: &Environment, app: &App) -> Result<(), Error> {
         ));
     }
     Ok(())
+}
+
+/// Takes `app` off the list of installed programs without running anything:
+/// for a program whose uninstaller is gone. Wine's `uninstaller` asks whether
+/// to do this when it cannot start one, but in Wine 11 its answer is lost: it
+/// deletes the key through a handle it has already closed.
+///
+/// `--list` does not say where the key is, so it is deleted from every place
+/// Wine's `uninstaller` reads: HKLM, its 32-bit view, and HKCU.
+pub fn remove_entry(env: &Environment, app: &App) -> Result<(), Error> {
+    let key = format!(
+        r"Software\Microsoft\Windows\CurrentVersion\Uninstall\{}",
+        app.key
+    );
+    let mut removed = false;
+    for (root, view) in [("HKLM", None), ("HKLM", Some("/reg:32")), ("HKCU", None)] {
+        let mut cmd = Command::new(crate::session::helper()?);
+        cmd.args(["run", &env.name, "--", "wine", "reg", "delete"])
+            .arg(format!(r"{root}\{key}"))
+            .arg("/f")
+            .args(view)
+            .env("WINEDEBUG", "-all")
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        // A key that is not in one place fails there, which is expected.
+        removed |= cmd.status().is_ok_and(|s| s.success());
+    }
+    if removed {
+        Ok(())
+    } else {
+        Err(Error::ToolFailed(
+            "wine reg delete",
+            crate::i18n::tf("tool_exited", &[("status", &1)]),
+        ))
+    }
 }
 
 /// `wine uninstaller` with `args`, run in `env` through `raven run`.
@@ -104,33 +149,85 @@ fn listed(env: &Environment) -> Result<Vec<App>, Error> {
     let printed = std::fs::read(&file);
     let _ = std::fs::remove_file(&file);
     let status = status.map_err(fail)?;
+    let printed = printed.map_err(fail)?;
     if !status.success() {
+        // `raven run` reports why it could not start, such as Wine having
+        // changed under a running program, on the same stderr.
+        let why: Vec<String> = String::from_utf8_lossy(&printed)
+            .lines()
+            .filter(|l| !l.contains("|||") && !l.trim().is_empty())
+            .map(str::to_owned)
+            .collect();
+        let exited = crate::i18n::tf("tool_exited", &[("status", &status)]);
         return Err(Error::ToolFailed(
             "wine uninstaller",
-            crate::i18n::tf("tool_exited", &[("status", &status)]),
+            if why.is_empty() {
+                exited
+            } else {
+                format!("{exited}: {}", why.join("; "))
+            },
         ));
     }
-    Ok(parse_list(&printed.map_err(fail)?))
+    Ok(parse_list(&printed))
 }
 
-/// The `key|||name` lines of `uninstaller --list`.
+/// The `key|||name` lines of `uninstaller --list`, in the order Wine gives
+/// them, which is by name.
 ///
-/// shortcut: Wine prints the list in the Windows code page it sets for it,
-/// 1252, read here as Latin-1: a name with a character outside Latin-1 shows
-/// that character as Wine printed it.
+/// shortcut: Wine prints the list in code page 1252. A character 1252 has a
+/// near match for is printed as that, so a key holding one does not reach
+/// `--remove` unchanged. A program whose name holds a character with no match
+/// is cut short at it and its line glued to the next one: only the last two
+/// fields of a line are taken, so it is left out rather than taking the next
+/// one's key. Programs with such names need Wine to print the list in UTF-8.
 fn parse_list(printed: &[u8]) -> Vec<App> {
-    let text: String = printed.iter().map(|&b| char::from(b)).collect();
+    let text: String = printed.iter().map(|&b| cp1252(b)).collect();
     text.lines()
-        .filter_map(|line| line.trim_end_matches('\r').split_once("|||"))
-        .map(|(key, name)| App {
-            key: key.to_owned(),
-            name: name.to_owned(),
+        .filter_map(|line| {
+            let mut fields = line.trim_end_matches('\r').rsplitn(3, "|||");
+            let name = fields.next()?;
+            let key = fields.next()?;
+            Some(App {
+                key: key.to_owned(),
+                // Whatever an installer wrote: nothing in it may move the
+                // terminal's cursor.
+                name: name
+                    .chars()
+                    .map(|c| if c.is_control() { '?' } else { c })
+                    .collect(),
+            })
         })
+        .collect()
+}
+
+/// One byte of code page 1252 as the character it stands for. It is Latin-1
+/// except for 0x80 to 0x9F, where Latin-1 has control characters and 1252 has
+/// the typographic ones a program's name uses, such as ’ – ™ €.
+fn cp1252(byte: u8) -> char {
+    const HIGH: [char; 32] = [
+        '€', '\u{81}', '‚', 'ƒ', '„', '…', '†', '‡', 'ˆ', '‰', 'Š', '‹', 'Œ', '\u{8d}', 'Ž',
+        '\u{8f}', '\u{90}', '‘', '’', '“', '”', '•', '–', '—', '˜', '™', 'š', '›', 'œ', '\u{9d}',
+        'ž', 'Ÿ',
+    ];
+    match byte {
+        0x80..=0x9f => HIGH[usize::from(byte - 0x80)],
+        _ => char::from(byte),
+    }
+}
+
+/// `text` with control characters replaced, to print a key.
+pub fn shown(text: &str) -> String {
+    text.chars()
+        .map(|c| if c.is_control() { '?' } else { c })
         .collect()
 }
 
 /// The program in `apps` that `query` names: a key or a name given exactly,
 /// without regard to case, or else a part of a name that only one has.
+///
+/// One key can be listed twice, once in HKLM and once in HKCU. `--remove`
+/// takes the first program of the list with that key, so that is the one
+/// returned, and two matches with one key are one match.
 fn resolve<'a>(env: &str, apps: &'a [App], query: &str) -> Result<&'a App, Error> {
     let query = query.trim();
     let low = query.to_lowercase();
@@ -145,6 +242,20 @@ fn resolve<'a>(env: &str, apps: &'a [App], query: &str) -> Result<&'a App, Error
     } else {
         exact
     };
+    let mut unique: Vec<&App> = Vec::new();
+    for app in candidates {
+        let first = apps
+            .iter()
+            .find(|a| a.key.eq_ignore_ascii_case(&app.key))
+            .unwrap_or(app);
+        if !unique
+            .iter()
+            .any(|u| u.key.eq_ignore_ascii_case(&first.key))
+        {
+            unique.push(first);
+        }
+    }
+    let candidates = unique;
     match candidates.as_slice() {
         [one] => Ok(one),
         [] => Err(Error::NoSuchApp {
@@ -155,7 +266,7 @@ fn resolve<'a>(env: &str, apps: &'a [App], query: &str) -> Result<&'a App, Error
             query: query.to_owned(),
             matches: many
                 .iter()
-                .map(|a| format!("{} ({})", a.name, a.key))
+                .map(|a| format!("{} ({})", a.name, shown(&a.key)))
                 .collect::<Vec<_>>()
                 .join(", "),
         }),
@@ -178,16 +289,29 @@ mod tests {
         let printed = b"MESA-EGL: warning: pci id for fd 33\n\
             {9A3C-11}|||7-Zip 24.08 (x64)\r\n\
             Steam|||Steam\n\
-            Caf\xe9|||Caf\xe9 Studio\n";
+            Caf\xe9|||Caf\xe9 Studio \x96 Pro\x99\n\
+            Bad|||Esc\x1b[2Jape\n";
         assert_eq!(
             parse_list(printed),
             [
                 app("{9A3C-11}", "7-Zip 24.08 (x64)"),
                 app("Steam", "Steam"),
-                app("Caf\u{e9}", "Caf\u{e9} Studio"),
+                app("Caf\u{e9}", "Caf\u{e9} Studio \u{2013} Pro\u{2122}"),
+                app("Bad", "Esc?[2Jape"),
             ]
         );
         assert!(parse_list(b"").is_empty());
+    }
+
+    #[test]
+    fn a_name_wine_could_not_print_does_not_take_the_next_ones_key() {
+        // Wine stops a line at a character code page 1252 has nothing for,
+        // and the next entry follows on the same line.
+        let printed = b"{GAME}|||{WINRAR}|||WinRAR 7.0\nSteam|||Steam\n";
+        assert_eq!(
+            parse_list(printed),
+            [app("{WINRAR}", "WinRAR 7.0"), app("Steam", "Steam")]
+        );
     }
 
     #[test]
@@ -217,5 +341,24 @@ mod tests {
         ));
         assert!(matches!(named("gimp"), Err(Error::NoSuchApp { .. })));
         assert!(matches!(named("  "), Err(Error::NoSuchApp { .. })));
+    }
+
+    #[test]
+    fn one_key_listed_twice_is_one_program_the_first_wine_lists() {
+        // The same key in HKLM and HKCU, sorted by name as Wine lists them.
+        let apps = [
+            app("K", "Foo 1.0"),
+            app("Other", "Foo Bar"),
+            app("k", "Foo 2.0"),
+        ];
+        let named = |q| resolve("games", &apps, q).map(|a| a.name.clone());
+        assert_eq!(
+            named("Foo 2.0").unwrap(),
+            "Foo 1.0",
+            "what --remove would run"
+        );
+        assert_eq!(named("k").unwrap(), "Foo 1.0");
+        // Two keys among the matches are still two programs.
+        assert!(matches!(named("foo"), Err(Error::MultipleApps { .. })));
     }
 }
