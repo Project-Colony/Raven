@@ -28,7 +28,7 @@
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::time::SystemTime;
+use std::time::{Duration, Instant, SystemTime};
 
 use crate::{Error, registry::text};
 
@@ -71,6 +71,66 @@ pub fn open_uri(uri: &str) -> Result<(), Error> {
         programs[programs.len() - 1],
         std::io::Error::from(std::io::ErrorKind::NotFound),
     ))
+}
+
+/// Opens a directory in the user's file manager.
+///
+/// Run from the CLI, outside any session namespace, so the desktop's own
+/// `xdg-open`, or `gio open` without it, starts the user's file manager.
+pub fn open_folder(path: &Path) -> Result<(), Error> {
+    open_folder_with(
+        path,
+        &[("xdg-open", &[]), ("gio", &["open"])],
+        Duration::from_secs(1),
+    )
+}
+
+/// [`open_folder`] with the openers to try, in order, and how long to wait
+/// for one to fail: an opener that cannot open the folder says so at once,
+/// and one still running after that is the file manager itself, left to run.
+fn open_folder_with(
+    path: &Path,
+    tools: &[(&'static str, &[&str])],
+    wait: Duration,
+) -> Result<(), Error> {
+    let mut failed = None;
+    for &(program, args) in tools {
+        let mut child = match Command::new(program)
+            .args(args)
+            .arg(path)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .spawn()
+        {
+            Ok(child) => child,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(e) => return Err(Error::Tool(program, e)),
+        };
+        let deadline = Instant::now() + wait;
+        loop {
+            match child.try_wait() {
+                Ok(Some(status)) if status.success() => return Ok(()),
+                Ok(Some(status)) => {
+                    failed = Some(Error::ToolFailed(
+                        program,
+                        crate::i18n::tf("tool_exited", &[("status", &status)]),
+                    ));
+                    break;
+                }
+                Ok(None) if Instant::now() < deadline => {
+                    std::thread::sleep(Duration::from_millis(20))
+                }
+                Ok(None) => return Ok(()),
+                Err(e) => return Err(Error::Tool(program, e)),
+            }
+        }
+    }
+    Err(failed.unwrap_or_else(|| {
+        Error::Tool(
+            "xdg-open",
+            std::io::Error::from(std::io::ErrorKind::NotFound),
+        )
+    }))
 }
 
 /// `winebrowser`'s own lists, in its order, from Wine 11's
@@ -752,5 +812,33 @@ mod tests {
         );
         // Another environment's is not this one's to fix.
         assert_eq!(rerouted(&tried, PREFIX, "games", "/usr/bin/raven"), None);
+    }
+
+    #[test]
+    fn a_folder_opens_with_the_first_opener_that_works() {
+        let dir = std::env::temp_dir();
+        let wait = Duration::from_millis(500);
+        assert!(open_folder_with(&dir, &[("true", &[])], wait).is_ok());
+        // A missing opener and one that fails both give way to the next.
+        let tools: &[(&str, &[&str])] =
+            &[("not-a-raven-opener", &[]), ("false", &[]), ("true", &[])];
+        assert!(open_folder_with(&dir, tools, wait).is_ok());
+        // An opener still running is the file manager: left to run.
+        let running: &[(&str, &[&str])] = &[("sh", &["-c", "sleep 3", "sh"])];
+        assert!(open_folder_with(&dir, running, Duration::from_millis(100)).is_ok());
+    }
+
+    #[test]
+    fn a_folder_no_opener_could_open_is_reported() {
+        let dir = std::env::temp_dir();
+        let wait = Duration::from_millis(500);
+        assert!(matches!(
+            open_folder_with(&dir, &[("false", &[])], wait),
+            Err(Error::ToolFailed("false", _))
+        ));
+        assert!(matches!(
+            open_folder_with(&dir, &[("not-a-raven-opener", &[])], wait),
+            Err(Error::Tool("xdg-open", _))
+        ));
     }
 }

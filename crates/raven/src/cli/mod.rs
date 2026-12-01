@@ -175,6 +175,11 @@ enum EnvCmd {
     Default {
         name: Option<String>,
     },
+    Open {
+        name: Option<String>,
+        #[arg(long)]
+        path: bool,
+    },
     Shortcut {
         name: String,
         command: Option<String>,

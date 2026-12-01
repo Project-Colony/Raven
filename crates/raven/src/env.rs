@@ -40,6 +40,28 @@ impl Environment {
     pub fn prefix(&self) -> PathBuf {
         self.root.join("prefix")
     }
+
+    /// The environment a command acts on when it is given none. A session
+    /// lasts until `env stop`, so several can be running: the default wins
+    /// among them, a single one wins on its own, and with none running it is
+    /// the default.
+    pub fn active() -> Result<Environment, Error> {
+        let running: Vec<String> = Environment::list()?
+            .into_iter()
+            .filter(|e| e.session().is_some())
+            .map(|e| e.name)
+            .collect();
+        let default = crate::launch::default_environment()?;
+        Environment::open(&active_name(&running, default.as_deref())?)
+    }
+
+    /// Opens the named environment, or the active one when `name` is `None`.
+    pub fn open_or_active(name: Option<&str>) -> Result<Environment, Error> {
+        match name {
+            Some(n) => Environment::open(n),
+            None => Environment::active(),
+        }
+    }
     /// The rules governing what crosses from the base's registry.
     ///
     /// Written into the environment rather than compiled in, so it can be read
@@ -268,6 +290,17 @@ pub fn respell_base(base_id: &str) -> Result<Respelled, Error> {
         directories: renamed.len(),
         environments: envs.len(),
     })
+}
+
+/// [`Environment::active`]'s choice among the `running` environments' names.
+fn active_name(running: &[String], default: Option<&str>) -> Result<String, Error> {
+    match (running, default) {
+        (_, Some(default)) if running.iter().any(|r| r == default) => Ok(default.to_owned()),
+        ([one], _) => Ok(one.clone()),
+        ([], Some(default)) => Ok(default.to_owned()),
+        ([], None) => Err(Error::NoDefaultEnvironment),
+        (many, _) => Err(Error::MultipleActiveEnvironments(many.join(", "))),
+    }
 }
 
 /// A process keeping an environment's C: mounted.
@@ -807,5 +840,49 @@ mod anchor_tests {
         ));
         assert!(!is_anchor_cmdline(b"wineserver\0"));
         assert!(!is_anchor_cmdline(b""));
+    }
+}
+
+#[cfg(test)]
+mod active_tests {
+    use super::active_name;
+    use crate::Error;
+
+    fn names(n: &[&str]) -> Vec<String> {
+        n.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn a_single_running_environment_wins_over_a_default_that_is_not() {
+        assert_eq!(
+            active_name(&names(&["work"]), Some("games")).unwrap(),
+            "work"
+        );
+    }
+
+    #[test]
+    fn among_several_running_the_default_wins() {
+        let running = names(&["games", "work"]);
+        assert_eq!(active_name(&running, Some("work")).unwrap(), "work");
+    }
+
+    #[test]
+    fn several_running_and_none_the_default_are_named() {
+        let running = names(&["games", "work"]);
+        for default in [None, Some("other")] {
+            match active_name(&running, default).unwrap_err() {
+                Error::MultipleActiveEnvironments(n) => assert_eq!(n, "games, work"),
+                other => panic!("unexpected error: {other:?}"),
+            }
+        }
+    }
+
+    #[test]
+    fn with_nothing_running_it_is_the_default_or_an_error() {
+        assert_eq!(active_name(&[], Some("games")).unwrap(), "games");
+        assert!(matches!(
+            active_name(&[], None),
+            Err(Error::NoDefaultEnvironment)
+        ));
     }
 }

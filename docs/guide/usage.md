@@ -101,6 +101,24 @@ portable build or a game's own launcher. Destroying an environment leaves its
 shortcuts, and says so; `raven env shortcut <name>` still lists and removes
 them.
 
+To find the `.exe` of a program that was installed or copied in, open the
+folder that holds what was written into the environment's C:, its upper layer:
+
+```bash
+raven env open games          # in the file manager
+raven env open games --path   # or just print where it is
+```
+
+A file there has the same path under C:, so `Games/MyGame/MyGame.exe` in it is
+`C:\Games\MyGame\MyGame.exe` for `raven env shortcut`. Its `windows` folder
+can also hold DLLs from `raven env dxvk`, `vkd3d` or `nvapi`, or from a Wine
+update; the base's other files are not in it. While anything runs in the
+environment, look but change nothing: overlayfs does not define what a program
+inside sees of a file changed under it. Without a name, `raven env open` takes
+the default environment if it is running, the running one if only one is, and
+otherwise the default; if several are running and none is the default, name
+one.
+
 ## Making `./program.exe` work
 
 The package already did this: it registered `.exe` with the kernel and masked
