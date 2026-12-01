@@ -489,7 +489,7 @@ fn program(argv: &[String]) -> Option<&str> {
 
 /// The layers of `env`'s C:, the one whose file wins first. Read from the
 /// environment's directories, so no session or runtime directory is needed.
-pub(crate) fn roots(env: &Environment) -> Vec<PathBuf> {
+fn roots(env: &Environment) -> Vec<PathBuf> {
     let mut roots = vec![env.upper(), env.layer()];
     roots.extend(Base::find(&env.manifest.base).map(|b| b.path));
     roots
@@ -499,7 +499,7 @@ pub(crate) fn roots(env: &Environment) -> Vec<PathBuf> {
 /// first of `roots` that has it, matching each name without case as Wine does,
 /// or an absolute Linux path as it is. Also the layer it was found in, for a
 /// `C:` path.
-pub(crate) fn locate(roots: &[PathBuf], program: &str) -> Option<(Option<PathBuf>, PathBuf)> {
+fn locate(roots: &[PathBuf], program: &str) -> Option<(Option<PathBuf>, PathBuf)> {
     if let Some(rest) = program
         .strip_prefix(['C', 'c'])
         .and_then(|r| r.strip_prefix(':'))
@@ -521,7 +521,7 @@ pub(crate) fn locate(roots: &[PathBuf], program: &str) -> Option<(Option<PathBuf
 /// The directory `file` is in, as the program sees it once the environment is
 /// mounted: under the mount point for a file in one of C:'s layers, as it is
 /// for a Linux path.
-pub(crate) fn own_directory(env: &Environment, root: Option<&Path>, file: &Path) -> Option<String> {
+fn own_directory(env: &Environment, root: Option<&Path>, file: &Path) -> Option<String> {
     let dir = file.parent()?;
     let dir = match root {
         Some(root) => paths::mount_point(&env.name)

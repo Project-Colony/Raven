@@ -94,15 +94,6 @@ raven env shortcut games                  # list the shortcuts of games
 raven env shortcut games mygame --remove  # delete the three files
 ```
 
-To see the Windows applications registered in an environment and run one's
-uninstaller (removing both its files and its registry entries):
-
-```bash
-raven env apps                            # list installed apps in the active environment
-raven env uninstall "My App"              # run its registered Windows uninstaller
-raven env uninstall --quiet --env games "My App"
-```
-
 A program whose installer puts a shortcut in the Start menu does not need one:
 Wine turns that shortcut into a menu entry, and Raven makes the entry start in
 the environment. A shortcut is for a program that was copied in, such as a
@@ -127,6 +118,26 @@ inside sees of a file changed under it. Without a name, `raven env open` takes
 the default environment if it is running, the running one if only one is, and
 otherwise the default; if several are running and none is the default, name
 one.
+
+## Uninstalling a Windows program
+
+```bash
+raven env apps games                  # the programs installed in games, each with its key
+raven env uninstall games "My Game"   # run that program's own uninstaller
+```
+
+Both go through Wine's own `uninstaller`, which reads the same list of
+installed programs Windows shows and leaves out system components. A program is
+named by its key, its exact name, or a part of its name no other program has.
+Its uninstaller is the command it registered, or `msiexec /x` for a program
+Windows Installer put there, and its own window asks before it removes
+anything. When that uninstaller is gone, Wine offers to take the program off
+the list. Some uninstallers carry on in a window of their own after the one
+Raven started has exited, so leave the environment running until it closes.
+
+`raven env apps` starts the environment's session if it is not running, and
+stops it again afterwards. Without a name, it takes the environment
+`raven env open` would.
 
 ## Making `./program.exe` work
 

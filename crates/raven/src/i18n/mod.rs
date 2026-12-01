@@ -256,11 +256,6 @@ pub fn error_message_in(lang: Lang, error: &Error) -> String {
             "error_multiple_apps",
             &[("query", &q(query)), ("matches", matches)],
         ),
-        Error::NoUninstaller(app) => f("error_no_uninstaller", &[("app", &q(app))]),
-        Error::UninstallerMissing { app, path } => f(
-            "error_uninstaller_missing",
-            &[("app", &q(app)), ("path", path)],
-        ),
     }
 }
 
@@ -435,11 +430,6 @@ mod tests {
                 query: "fab".into(),
                 matches: "FabFilter Pro-DS, FabFilter Total Bundle".into(),
             },
-            Error::NoUninstaller("mygame".into()),
-            Error::UninstallerMissing {
-                app: "mygame".into(),
-                path: r"C:\Games\MyGame\uninst.exe".into(),
-            },
         ];
         for e in &all {
             match e {
@@ -481,9 +471,7 @@ mod tests {
                 | Error::ShortcutFile(..)
                 | Error::NotUtf8(_)
                 | Error::NoSuchApp { .. }
-                | Error::MultipleApps { .. }
-                | Error::NoUninstaller(_)
-                | Error::UninstallerMissing { .. } => {}
+                | Error::MultipleApps { .. } => {}
             }
         }
         all

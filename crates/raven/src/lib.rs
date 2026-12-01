@@ -85,11 +85,6 @@ pub enum Error {
         query: String,
         matches: String,
     },
-    NoUninstaller(String),
-    UninstallerMissing {
-        app: String,
-        path: String,
-    },
 }
 
 impl std::fmt::Display for Error {

@@ -182,17 +182,10 @@ enum EnvCmd {
     },
     Apps {
         name: Option<String>,
-        #[arg(long)]
-        all: bool,
     },
     Uninstall {
+        name: String,
         app: String,
-        #[arg(long, value_name = "NAME")]
-        env: Option<String>,
-        #[arg(long, conflicts_with = "remove_entry")]
-        quiet: bool,
-        #[arg(long)]
-        remove_entry: bool,
     },
     Shortcut {
         name: String,
