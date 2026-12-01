@@ -51,7 +51,16 @@ pub fn env_cmd(cmd: EnvCmd) -> Result<()> {
         EnvCmd::Open { name, path } => {
             let e = env::Environment::open_or_active(name.as_deref())?;
             let dir = e.upper();
+            // overlayfs leaves a change to its upper layer while mounted
+            // undefined, which is why Raven itself waits for `env stop`.
+            // Whatever holds the mount counts, not only a session's anchor.
+            let held = !e.holders().is_empty();
+            let warning = || tf("env_opened_running", &[("name", &e.name)]);
             if path {
+                // On stderr, so that the path alone is what a script reads.
+                if held {
+                    eprintln!("{}", warning());
+                }
                 out!("{}", dir.display());
                 return Ok(());
             }
@@ -60,10 +69,8 @@ pub fn env_cmd(cmd: EnvCmd) -> Result<()> {
                 "{}",
                 tf("env_opened", &[("name", &e.name), ("path", &dir.display())])
             );
-            // overlayfs leaves a change to its upper layer while mounted
-            // undefined, which is why Raven itself waits for `env stop`.
-            if e.session().is_some() {
-                out!("{}", tf("env_opened_running", &[("name", &e.name)]));
+            if held {
+                out!("{}", warning());
             }
             out!("{}", tf("env_opened_hint", &[("name", &e.name)]));
             Ok(())
