@@ -75,6 +75,65 @@ pub fn env_cmd(cmd: EnvCmd) -> Result<()> {
             out!("{}", tf("env_opened_hint", &[("name", &e.name)]));
             Ok(())
         }
+        EnvCmd::Apps { name, all } => {
+            let e = env::Environment::open_or_active(name.as_deref())?;
+            let list = raven::apps::list(&e, all)?;
+            if list.is_empty() {
+                out!("{}", tf("env_apps_none", &[("name", &e.name)]));
+                return Ok(());
+            }
+            let width = list
+                .iter()
+                .map(|a| a.name.chars().count())
+                .max()
+                .unwrap_or(0);
+            for a in &list {
+                let ver = a.version.as_deref().unwrap_or("");
+                if ver.is_empty() {
+                    out!("  {}", a.name);
+                } else {
+                    out!("  {:<width$}  {}", a.name, ver);
+                }
+            }
+            Ok(())
+        }
+        EnvCmd::Uninstall {
+            app,
+            env: env_name,
+            quiet,
+            remove_entry,
+        } => {
+            let e = env::Environment::open_or_active(env_name.as_deref())?;
+            let list = raven::apps::list(&e, true)?;
+            let target = raven::apps::resolve(&e.name, &list, &app)?;
+            if remove_entry {
+                raven::apps::remove_entry(&e, target)?;
+                out!(
+                    "{}",
+                    tf(
+                        "env_app_entry_removed",
+                        &[("app", &target.name), ("name", &e.name)]
+                    )
+                );
+                return Ok(());
+            }
+            out!(
+                "{}",
+                tf(
+                    "env_uninstalling",
+                    &[("app", &target.name), ("name", &e.name)]
+                )
+            );
+            raven::apps::uninstall(&e, target, quiet)?;
+            out!(
+                "{}",
+                tf(
+                    "env_uninstalled",
+                    &[("app", &target.name), ("name", &e.name)]
+                )
+            );
+            Ok(())
+        }
         EnvCmd::Reproject { name } => {
             let e = env::Environment::open(&name)?;
             let keys = e.project_registry()?;

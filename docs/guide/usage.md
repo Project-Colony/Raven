@@ -94,6 +94,15 @@ raven env shortcut games                  # list the shortcuts of games
 raven env shortcut games mygame --remove  # delete the three files
 ```
 
+To see the Windows applications registered in an environment and run one's
+uninstaller (removing both its files and its registry entries):
+
+```bash
+raven env apps                            # list installed apps in the active environment
+raven env uninstall "My App"              # run its registered Windows uninstaller
+raven env uninstall --quiet --env games "My App"
+```
+
 A program whose installer puts a shortcut in the Start menu does not need one:
 Wine turns that shortcut into a menu entry, and Raven makes the entry start in
 the environment. A shortcut is for a program that was copied in, such as a
