@@ -119,6 +119,36 @@ the default environment if it is running, the running one if only one is, and
 otherwise the default; if several are running and none is the default, name
 one.
 
+## Uninstalling a Windows program
+
+```bash
+raven env apps games                  # the programs installed in games, each with its key
+raven env uninstall games "My Game"   # run that program's own uninstaller
+```
+
+Both go through Wine's own `uninstaller`, which reads the same list of
+installed programs Windows shows and leaves out system components. A program is
+named by its key, its exact name, or a part of its name no other program has.
+Its uninstaller is the command it registered, or `msiexec /x` for a program
+Windows Installer put there, and most uninstallers ask before they remove
+anything. Some carry on in a window of their own after the one Raven started
+has exited, so leave the environment running until it closes.
+
+When a program's uninstaller is gone, Wine asks whether to take it off the
+list, but in Wine 11 answering yes changes nothing. `--remove-entry` does it:
+
+```bash
+raven env uninstall games "My Game" --remove-entry
+```
+
+It deletes the program's key from the places Wine's `uninstaller` reads,
+through `wine reg delete` in the environment, and runs nothing. Files the
+program left behind stay where they are.
+
+`raven env apps` starts the environment's session if it is not running, and
+stops it again afterwards. Without a name, it takes the environment
+`raven env open` would.
+
 ## Making `./program.exe` work
 
 The package already did this: it registered `.exe` with the kernel and masked

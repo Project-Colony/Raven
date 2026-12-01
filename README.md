@@ -101,6 +101,9 @@ physically cannot be.
 - **Opens what an environment wrote to `C:`.** `raven env open` shows the
   folder holding the programs installed in an environment, without the base's
   files, to find an `.exe` for a shortcut.
+- **Lists and uninstalls Windows programs.** `raven env apps` lists the
+  programs installed in an environment, and `raven env uninstall` runs a
+  program's own uninstaller there, through Wine's `uninstaller`.
 
 ## Installation
 

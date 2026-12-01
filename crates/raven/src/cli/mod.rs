@@ -180,6 +180,15 @@ enum EnvCmd {
         #[arg(long)]
         path: bool,
     },
+    Apps {
+        name: Option<String>,
+    },
+    Uninstall {
+        name: String,
+        app: String,
+        #[arg(long)]
+        remove_entry: bool,
+    },
     Shortcut {
         name: String,
         command: Option<String>,

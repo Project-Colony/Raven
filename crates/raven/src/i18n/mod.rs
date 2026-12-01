@@ -248,6 +248,14 @@ pub fn error_message_in(lang: Lang, error: &Error) -> String {
         ),
         Error::ShortcutFile(path, _) => f("error_shortcut_file", &[("path", &path.display())]),
         Error::NotUtf8(path) => f("error_not_utf8", &[("path", &path.display())]),
+        Error::NoSuchApp { env, app } => f(
+            "error_no_such_app",
+            &[("quoted", &q(env)), ("name", env), ("app", &q(app))],
+        ),
+        Error::MultipleApps { query, matches } => f(
+            "error_multiple_apps",
+            &[("query", &q(query)), ("matches", matches)],
+        ),
     }
 }
 
@@ -414,6 +422,14 @@ mod tests {
             },
             Error::ShortcutFile(p(), io()),
             Error::NotUtf8(p()),
+            Error::NoSuchApp {
+                env: "games".into(),
+                app: "mygame".into(),
+            },
+            Error::MultipleApps {
+                query: "fab".into(),
+                matches: "FabFilter Pro-DS, FabFilter Total Bundle".into(),
+            },
         ];
         for e in &all {
             match e {
@@ -453,7 +469,9 @@ mod tests {
                 | Error::ShortcutConflict { .. }
                 | Error::NoSuchShortcut { .. }
                 | Error::ShortcutFile(..)
-                | Error::NotUtf8(_) => {}
+                | Error::NotUtf8(_)
+                | Error::NoSuchApp { .. }
+                | Error::MultipleApps { .. } => {}
             }
         }
         all

@@ -4,6 +4,7 @@
 //! `cli/` is a shell over this API and holds no logic of its own, so that a
 //! graphical front end is a second caller rather than a rewrite.
 
+pub mod apps;
 pub mod attach;
 pub mod base;
 pub mod d3d;
@@ -76,6 +77,14 @@ pub enum Error {
     },
     ShortcutFile(std::path::PathBuf, #[source] std::io::Error),
     NotUtf8(std::path::PathBuf),
+    NoSuchApp {
+        env: String,
+        app: String,
+    },
+    MultipleApps {
+        query: String,
+        matches: String,
+    },
 }
 
 impl std::fmt::Display for Error {

@@ -75,6 +75,52 @@ pub fn env_cmd(cmd: EnvCmd) -> Result<()> {
             out!("{}", tf("env_opened_hint", &[("name", &e.name)]));
             Ok(())
         }
+        EnvCmd::Apps { name } => {
+            let e = env::Environment::open_or_active(name.as_deref())?;
+            let apps = raven::apps::list(&e)?;
+            if apps.is_empty() {
+                out!("{}", tf("env_apps_none", &[("name", &e.name)]));
+                return Ok(());
+            }
+            let width = apps
+                .iter()
+                .map(|a| a.name.chars().count())
+                .max()
+                .unwrap_or(0);
+            for a in &apps {
+                out!("  {:<width$}  {}", a.name, raven::apps::shown(&a.key));
+            }
+            Ok(())
+        }
+        EnvCmd::Uninstall {
+            name,
+            app,
+            remove_entry,
+        } => {
+            let e = env::Environment::open(&name)?;
+            let target = raven::apps::find(&e, &app)?;
+            if remove_entry {
+                raven::apps::remove_entry(&e, &target)?;
+                out!(
+                    "{}",
+                    tf(
+                        "env_app_entry_removed",
+                        &[("app", &target.name), ("name", &e.name)]
+                    )
+                );
+                return Ok(());
+            }
+            out!(
+                "{}",
+                tf(
+                    "env_uninstalling",
+                    &[("app", &target.name), ("name", &e.name)]
+                )
+            );
+            raven::apps::uninstall(&e, &target)?;
+            out!("{}", tf("env_uninstalled", &[("name", &e.name)]));
+            Ok(())
+        }
         EnvCmd::Reproject { name } => {
             let e = env::Environment::open(&name)?;
             let keys = e.project_registry()?;

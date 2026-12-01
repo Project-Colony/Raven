@@ -164,7 +164,7 @@ programs tested you cannot know what you have.
 
 ## Built
 
-Twenty-four commands, counting each leaf subcommand once, and a window over the
+Twenty-six commands, counting each leaf subcommand once, and a window over the
 same library. The path from an installation image to `./program.exe` is
 complete, and so is recovery when something is left holding an environment.
 
@@ -180,6 +180,7 @@ complete, and so is recovery when something is left holding an environment.
 | `raven env default` / `reproject` | which environment is used by default; re-run the projection |
 | `raven env shortcut` | a command and a menu entry, with the program's icon, that start one program |
 | `raven env open` | the folder holding what was written into an environment's C:, in the file manager |
+| `raven env apps` / `uninstall` | the Windows programs installed in an environment, and running one's uninstaller, through Wine's `uninstaller` |
 | `raven binfmt` | what to install so the kernel recognises `.exe` |
 | `raven launch` / `run` / `exec` | running a program, at three levels of explicitness |
 | `raven-gui` | a window over the same library: environments, bases, diagnostics, and Preferences for theme, accent, text size, accessibility and language |
@@ -194,7 +195,7 @@ Measured against the real Windows 11 base:
   to the prefix, and no `X:` left anywhere.
 - After a full cycle the base holds **143 886 files, none modified**.
 
-**252 tests pass** (`cargo test`, both crates) and `clippy -D warnings` is
+**256 tests pass** (`cargo test`, both crates) and `clippy -D warnings` is
 clean. The ones carrying the design: base immutability under a real write (checked against a sabotaged mount,
 so it can fail), layer precedence with two read-only layers, finding and
 stopping the processes that hold a live mount - through an upper path
