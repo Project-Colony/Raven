@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.2](https://github.com/Project-Colony/Raven/compare/v0.8.1...v0.8.2) (2026-12-12)
+
+
+### Fixes
+
+* **deps:** bump the cargo-minor group with 16 updates ([#75](https://github.com/Project-Colony/Raven/issues/75)) ([f1997cc](https://github.com/Project-Colony/Raven/commit/f1997cc3453e9abaafac17b59e8a7358f928a38b))
+
 ## [0.8.1](https://github.com/Project-Colony/Raven/compare/v0.8.0...v0.8.1) (2026-12-04)
 
 
