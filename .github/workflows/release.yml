@@ -76,7 +76,7 @@ jobs:
       # line outright - the `rust` type assumes a Cargo package lives here and
       # throws on the manifest that does not have one, so no release pull
       # request is opened at all.
-      - uses: googleapis/release-please-action@668c1de704f17c706ec89857d41bc761a4835d9a # v5.0.2
+      - uses: googleapis/release-please-action@551209b7dd10cb61b2fbcdce28aa097d1e689759 # v5.0.3
         id: release
         with:
           token: ${{ steps.app.outputs.token }}
