@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.8.4](https://github.com/Project-Colony/Raven/compare/v0.8.3...v0.8.4) (2026-12-31)
+
+
+### Fixes
+
+* **deps:** bump windows-sys from 0.52.0 to 0.59.0 ([#83](https://github.com/Project-Colony/Raven/issues/83)) ([bc5327a](https://github.com/Project-Colony/Raven/commit/bc5327a10b96175a5104b90e307e28b8883148b8))
+* **deps:** update the dependencies ([#87](https://github.com/Project-Colony/Raven/issues/87)) ([2a40c01](https://github.com/Project-Colony/Raven/commit/2a40c01bb531607aafb47c668ba8dbbee0da1a4a))
+* **deps:** update zbus and zvariant for three security advisories ([#84](https://github.com/Project-Colony/Raven/issues/84)) ([92d9497](https://github.com/Project-Colony/Raven/commit/92d949758ff949087b68c3e81998b0df08d36803))
+
 ## [0.8.3](https://github.com/Project-Colony/Raven/compare/v0.8.2...v0.8.3) (2026-12-18)
 
 
