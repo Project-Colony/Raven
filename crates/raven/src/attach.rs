@@ -230,7 +230,7 @@ fn same_node(a: &Path, b: &Path) -> bool {
 /// C: is the mounted Windows; a: and b: are floppies by Wine convention, and
 /// the registry trick this module relies on only works from c upward anyway.
 fn check_letter(letter: char) -> Result<(), Error> {
-    if !letter.is_ascii_lowercase() || matches!(letter, 'a' | 'b' | 'c') {
+    if !letter.is_ascii_lowercase() || matches!(letter, 'a'..='c') {
         return Err(Error::BadLetter(letter));
     }
     Ok(())
