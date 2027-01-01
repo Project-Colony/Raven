@@ -2512,7 +2512,7 @@ checksum = "29c02dfcabcb2d496f41c9cdf9d5a33e115455225c68012e1a98f589e04dbffd"
 
 [[package]]
 name = "raven"
-version = "0.8.4"
+version = "0.8.5"
 dependencies = [
  "anyhow",
  "clap",
@@ -2526,7 +2526,7 @@ dependencies = [
 
 [[package]]
 name = "raven-gui"
-version = "0.8.4"
+version = "0.8.5"
 dependencies = [
  "colony-ui",
  "iced",
