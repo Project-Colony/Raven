@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.8.5](https://github.com/Project-Colony/Raven/compare/v0.8.4...v0.8.5) (2027-01-01)
+
+
+### Fixes
+
+* **deps:** bump zbus from 5.19.2 to 5.19.3 ([#89](https://github.com/Project-Colony/Raven/issues/89)) ([126b881](https://github.com/Project-Colony/Raven/commit/126b8810670bc8e210a26b00c1028460a457d71a))
+* **deps:** bump zbus_macros from 5.19.2 to 5.19.3 ([#92](https://github.com/Project-Colony/Raven/issues/92)) ([0ddaf87](https://github.com/Project-Colony/Raven/commit/0ddaf87db71e5959a49a2b8ec2c7e44435d9b0da))
+
 ## [0.8.4](https://github.com/Project-Colony/Raven/compare/v0.8.3...v0.8.4) (2026-12-31)
 
 
